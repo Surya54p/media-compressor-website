@@ -31,17 +31,21 @@ const DEFAULT_OPTIONS: ProcessOptions = {
   pdf_dpi: 200,
 
   do_image_compress: true,
+  do_image_convert: false,
   do_image_to_pdf: false,
   image_quality: 80,
   image_max_width: 0,
   image_format: "same",
+  image_convert_format: "jpg",
   image_to_pdf_mode: "merge",
 
   do_video_compress: true,
+  do_video_convert: false,
   do_video_to_audio: false,
   video_crf: 23,
   video_max_height: 0,
   video_format: "mp4",
+  video_convert_format: "mp4",
   video_audio_format: "mp3",
   video_audio_bitrate: 128,
 
@@ -139,10 +143,12 @@ export default function App() {
     }
     if (hasCategory("image")) {
       if (options.do_image_compress) n++;
+      if (options.do_image_convert) n++;
       if (options.do_image_to_pdf) n++;
     }
     if (hasCategory("video")) {
       if (options.do_video_compress) n++;
+      if (options.do_video_convert) n++;
       if (options.do_video_to_audio && anyVideoHasAudio) n++;
     }
     if (hasCategory("audio") && options.do_audio_compress) {
@@ -561,6 +567,44 @@ export default function App() {
                           <label className="check-row">
                             <input
                               type="checkbox"
+                              checked={options.do_image_convert}
+                              onChange={(e) =>
+                                setOptions((o) => ({
+                                  ...o,
+                                  do_image_convert: e.target.checked,
+                                }))
+                              }
+                            />
+                            <span>Ubah format gambar</span>
+                          </label>
+                          {options.do_image_convert && (
+                            <div className="sub-options">
+                              <div className="field">
+                                <label>Format tujuan</label>
+                                <select
+                                  value={options.image_convert_format}
+                                  onChange={(e) =>
+                                    setOptions((o) => ({
+                                      ...o,
+                                      image_convert_format: e.target
+                                        .value as ProcessOptions["image_convert_format"],
+                                    }))
+                                  }
+                                >
+                                  <option value="jpg">JPG / JPEG</option>
+                                  <option value="png">PNG</option>
+                                  <option value="webp">WebP</option>
+                                  <option value="bmp">BMP</option>
+                                  <option value="tiff">TIFF</option>
+                                  <option value="gif">GIF</option>
+                                </select>
+                              </div>
+                            </div>
+                          )}
+
+                          <label className="check-row">
+                            <input
+                              type="checkbox"
                               checked={options.do_image_to_pdf}
                               onChange={(e) =>
                                 setOptions((o) => ({
@@ -658,6 +702,44 @@ export default function App() {
                                 >
                                   <option value="mp4">MP4 (H.264)</option>
                                   <option value="webm">WebM (VP9)</option>
+                                </select>
+                              </div>
+                            </div>
+                          )}
+
+                          <label className="check-row">
+                            <input
+                              type="checkbox"
+                              checked={options.do_video_convert}
+                              onChange={(e) =>
+                                setOptions((o) => ({
+                                  ...o,
+                                  do_video_convert: e.target.checked,
+                                }))
+                              }
+                            />
+                            <span>Ubah format video</span>
+                          </label>
+                          {options.do_video_convert && (
+                            <div className="sub-options">
+                              <div className="field">
+                                <label>Format tujuan</label>
+                                <select
+                                  value={options.video_convert_format}
+                                  onChange={(e) =>
+                                    setOptions((o) => ({
+                                      ...o,
+                                      video_convert_format: e.target
+                                        .value as ProcessOptions["video_convert_format"],
+                                    }))
+                                  }
+                                >
+                                  <option value="mp4">MP4 (H.264)</option>
+                                  <option value="mkv">MKV (H.264)</option>
+                                  <option value="webm">WebM (VP9)</option>
+                                  <option value="mov">MOV (H.264)</option>
+                                  <option value="avi">AVI (MPEG-4)</option>
+                                  <option value="gif">GIF (Animasi)</option>
                                 </select>
                               </div>
                             </div>

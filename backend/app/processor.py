@@ -247,6 +247,55 @@ def convert_pdf_to_jpg(inp: Path, out_dir: Path, original_name: str, dpi: int) -
     return True, generated, ""
 
 
+def convert_image_format(inp: Path, out: Path) -> tuple[bool, str]:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return False, "ffmpeg tidak tersedia"
+
+    out_ext = out.suffix.lower()
+    cmd = [ffmpeg, "-y", "-i", str(inp), "-frames:v", "1"]
+    if out_ext == ".webp":
+        cmd += ["-c:v", "libwebp", "-quality", "90"]
+    elif out_ext in (".jpg", ".jpeg"):
+        cmd += ["-q:v", "2"]
+    elif out_ext == ".png":
+        cmd += ["-compression_level", "6"]
+
+    cmd.append(str(out))
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return False, proc.stderr.strip()[-300:] or "Gagal mengonversi format gambar"
+    return True, ""
+
+
+def convert_video_format(inp: Path, out: Path, target_fmt: str) -> tuple[bool, str]:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return False, "ffmpeg tidak tersedia"
+
+    fmt = target_fmt.lower().lstrip(".")
+    even_filter = "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+    cmd = [ffmpeg, "-y", "-i", str(inp)]
+    if fmt == "webm":
+        cmd += ["-c:v", "libvpx-vp9", "-crf", "24", "-b:v", "0", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "160k"]
+    elif fmt == "avi":
+        cmd += ["-vf", even_filter, "-c:v", "mpeg4", "-q:v", "3", "-pix_fmt", "yuv420p", "-c:a", "libmp3lame", "-b:a", "192k"]
+    elif fmt == "gif":
+        cmd += ["-vf", "fps=12,scale='min(480,iw)':-1:flags=lanczos", "-loop", "0"]
+    elif fmt == "mkv":
+        cmd += ["-vf", even_filter, "-c:v", "libx264", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
+    elif fmt == "mov":
+        cmd += ["-vf", even_filter, "-c:v", "libx264", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+    else:
+        cmd += ["-vf", even_filter, "-c:v", "libx264", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+
+    cmd.append(str(out))
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return False, proc.stderr.strip()[-300:] or "Gagal mengonversi format video"
+    return True, ""
+
+
 def compress_image(inp: Path, out: Path, opts: dict[str, Any]) -> tuple[bool, str]:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -310,16 +359,18 @@ def compress_video(inp: Path, out: Path, opts: dict[str, Any]) -> tuple[bool, st
 
     cmd = [ffmpeg, "-y", "-i", str(inp)]
     if max_height > 0:
-        cmd += ["-vf", f"scale=-2:'min({max_height},ih)'"]
+        cmd += ["-vf", f"scale=-2:'min({max_height},trunc(ih/2)*2)'"]
+    else:
+        cmd += ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]
 
     if vfmt == "webm":
         cmd += [
-            "-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0",
+            "-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0", "-pix_fmt", "yuv420p",
             "-c:a", "libopus", "-b:a", "128k",
         ]
     else:
         cmd += [
-            "-c:v", "libx264", "-crf", str(crf), "-preset", "medium",
+            "-c:v", "libx264", "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
         ]
 
@@ -498,6 +549,39 @@ def process_job(
                 if ok and out.exists():
                     generated_files.append(out)
 
+            if opts.get("do_image_convert", False):
+                target_fmt = str(opts.get("image_convert_format", "jpg")).lower().lstrip(".")
+                if target_fmt not in ("jpg", "jpeg", "png", "webp", "bmp", "tiff", "gif"):
+                    target_fmt = "jpg"
+                out = make_output_path(output_dir, orig_name, "_converted", f".{target_fmt}")
+                ok, err = convert_image_format(inp, out)
+                if ok and out.exists():
+                    generated_files.append(out)
+                    src_ext = Path(orig_name).suffix.lstrip(".").upper() or "IMG"
+                    results.append({
+                        "action_label": f"Ubah → {target_fmt.upper()}",
+                        "name": orig_name,
+                        "output_name": out.name,
+                        "saved_pct": None,
+                        "detail_text": f"{src_ext} → {target_fmt.upper()} • {format_size(out.stat().st_size)}",
+                        "download_url": f"/api/download/{job_id}/{out.name}",
+                        "ok": True,
+                        "error": "",
+                    })
+                else:
+                    if out.exists():
+                        out.unlink(missing_ok=True)
+                    results.append({
+                        "action_label": f"Ubah → {target_fmt.upper()}",
+                        "name": orig_name,
+                        "output_name": orig_name,
+                        "saved_pct": None,
+                        "detail_text": "",
+                        "download_url": "",
+                        "ok": False,
+                        "error": err or "Gagal mengubah format gambar",
+                    })
+
             if opts.get("do_image_to_pdf", False):
                 images_for_pdf.append((inp, orig_name))
 
@@ -510,6 +594,39 @@ def process_job(
                 results.append(build_compress_result(job_id, "Kompres Video", orig_name, out, orig_size, ok, err))
                 if ok and out.exists():
                     generated_files.append(out)
+
+            if opts.get("do_video_convert", False):
+                target_fmt = str(opts.get("video_convert_format", "mp4")).lower().lstrip(".")
+                if target_fmt not in ("mp4", "mkv", "webm", "mov", "avi", "gif"):
+                    target_fmt = "mp4"
+                out = make_output_path(output_dir, orig_name, "_converted", f".{target_fmt}")
+                ok, err = convert_video_format(inp, out, target_fmt)
+                if ok and out.exists():
+                    generated_files.append(out)
+                    src_ext = Path(orig_name).suffix.lstrip(".").upper() or "VIDEO"
+                    results.append({
+                        "action_label": f"Ubah → {target_fmt.upper()}",
+                        "name": orig_name,
+                        "output_name": out.name,
+                        "saved_pct": None,
+                        "detail_text": f"{src_ext} → {target_fmt.upper()} • {format_size(out.stat().st_size)}",
+                        "download_url": f"/api/download/{job_id}/{out.name}",
+                        "ok": True,
+                        "error": "",
+                    })
+                else:
+                    if out.exists():
+                        out.unlink(missing_ok=True)
+                    results.append({
+                        "action_label": f"Ubah → {target_fmt.upper()}",
+                        "name": orig_name,
+                        "output_name": orig_name,
+                        "saved_pct": None,
+                        "detail_text": "",
+                        "download_url": "",
+                        "ok": False,
+                        "error": err or "Gagal mengubah format video",
+                    })
 
             if opts.get("do_video_to_audio", False):
                 if not meta.get("has_audio"):

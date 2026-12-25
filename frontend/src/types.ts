@@ -39,17 +39,21 @@ export interface ProcessOptions {
   pdf_dpi: number;
 
   do_image_compress: boolean;
+  do_image_convert: boolean;
   do_image_to_pdf: boolean;
   image_quality: number;
   image_max_width: number;
   image_format: "same" | "webp" | "jpg" | "png";
+  image_convert_format: "jpg" | "png" | "webp" | "bmp" | "tiff" | "gif";
   image_to_pdf_mode: "merge" | "separate";
 
   do_video_compress: boolean;
+  do_video_convert: boolean;
   do_video_to_audio: boolean;
   video_crf: number;
   video_max_height: number;
   video_format: "mp4" | "webm";
+  video_convert_format: "mp4" | "mkv" | "webm" | "mov" | "avi" | "gif";
   video_audio_format: "mp3" | "m4a" | "opus" | "ogg";
   video_audio_bitrate: number;
 
